@@ -1,10 +1,12 @@
+# Anchored to the repository root: on Windows and macOS git ignores case, so a bare
+# "data/" would also hide src/backend/VisualGuard.Api/Data/.
 node_modules/
 dist/
-app/
-data/
+/app/
+/data/
 bin/
 obj/
-browsers/
+/browsers/
 src/backend/VisualGuard.Api/wwwroot/
 test-results/
 playwright-report/

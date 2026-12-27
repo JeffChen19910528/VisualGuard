@@ -26,7 +26,8 @@
 - **Android**：安裝 APK 時會自動授予執行期權限（`adb install -r -g`）。測試中會關閉系統動畫、結束時還原。建議使用模擬器。截圖中的狀態列與導覽列以色塊遮蔽。
 - **Windows**：測試時視窗會出現在桌面上，請不要同時操作它；需要已登入的互動式桌面，不能在服務帳號或鎖定畫面下執行。
 - **Electron**：在 Linux 以 root 執行或系統禁止使用者命名空間時，需設定環境變數 `VISUALGUARD_ELECTRON_NO_SANDBOX=1`（會停用 Electron 沙箱）。沒有桌面環境時用 `xvfb-run` 啟動 VisualGuard。
-- **iOS**：先啟動模擬器與 `appium --address 127.0.0.1`。Appium 與 driver 需事先安裝，VisualGuard 不會自行下載。
+- **iOS**：先啟動模擬器與 `appium --address 127.0.0.1`。Appium 與 driver 需事先安裝，VisualGuard 不會自行下載：`npm i -g appium && appium driver install xcuitest`。若 `xcrun simctl` 找不到，先執行 `sudo xcode-select -s /Applications/Xcode.app`。第一次建立工作階段會建置 WebDriverAgent，需數分鐘。
+  自行建置給 Appium 用的 `.app` 時，`Info.plist` 必須有 `CFBundleSupportedPlatforms`（模擬器為 `iPhoneSimulator`），否則 Appium 會拒絕安裝。
 
 ## 內建 Fixture 與自我檢查
 `fixtures/` 下的 `windows-app`、`electron-app`、`android-app`、`ios-app` 都刻意放了缺陷。建置後可直接驗證環境：

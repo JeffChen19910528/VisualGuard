@@ -36,6 +36,12 @@ bash scripts/diagnostics.sh
 
 On Linux, if a browser will not start, install the system libraries: `cd src/worker && sudo npx playwright install-deps`.
 
+On macOS:
+
+- `node -v` must report 22.12 or newer. With nvm, run `nvm use 26` (or another new version) before the scripts.
+- For iOS, point the developer tools at Xcode once: `sudo xcode-select -s /Applications/Xcode.app` (otherwise `xcrun simctl` is not found).
+- Firefox from Playwright 1.66 does not start on macOS 27.2 ("Could not find profile folder"); use Chromium and WebKit there.
+
 The start script opens the dashboard with a `?token=...` address; a cookie keeps you signed in afterwards. If you see "Unauthorised", run the start script again.
 
 ## Languages
@@ -77,7 +83,7 @@ While testing, browsers can **only reach the target and the extra origins you li
 | Windows desktop program | Windows | nothing (built-in UI Automation) |
 | Electron | Windows / Linux / macOS | `electron` already installed in the project, or a packaged executable |
 | Android app | Windows / Linux / macOS | `adb` (set `ANDROID_HOME`) and an emulator or device |
-| iOS app | macOS only | Xcode simulator and a local Appium with the XCUITest driver |
+| iOS app | macOS only | Xcode simulator and a local Appium with the XCUITest driver (verified: Appium 4.1, XCUITest 13.15, iOS 26.5 simulator) |
 
 Testing an application **runs it**, so it needs your approval, and its own network traffic is not restricted. Routes are screen paths: `/Settings/About` clicks the controls named "Settings" then "About". Fewer rules apply than for web pages; the rest are reported as Skipped, never as passed. Details (in Chinese): [docs/APPS.md](docs/APPS.md). Current verification status and limits: [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
 

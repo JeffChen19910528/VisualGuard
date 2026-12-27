@@ -21,8 +21,8 @@ Dashboard、專案管理、唯讀掃描、路由探索、Chromium/Firefox/WebKit
 - 應用程式可檢查的規則遠少於網頁（見 `APPS.md`）；目標程式的網路行為不受限制。
 - Android 只在 Android 15 模擬器（Windows 主機）測過，未測實機、其他版本，也未在 Linux / macOS 主機上測 Android。
 - Windows 桌面只用內建 WinForms fixture 測過；WPF、WinUI 與自繪介面未驗證（自繪控制項可能完全不在控制項樹中）。
-- iOS 尚未實際執行過，需等 CI 的 macOS 工作通過才算驗證。
-- macOS 上的安裝與執行尚未驗證（同上）。
+- iOS 已在 macOS 27.2（Apple Silicon）、Xcode 27.3、iOS 26.5 模擬器（iPhone 17）、Appium 4.1 + XCUITest 13.15 上以 fixture 驗證（`smoke.mjs ios` 通過，5 項刻意缺陷全部偵測到）；未測實機與其他 iOS 版本。
+- macOS 27.2 上：worker 與前端的建置、測試、lint 通過；Chromium、WebKit 可用；Playwright 1.66 的 Firefox 無法啟動（瀏覽器本身的問題）。後端與完整 E2E 在 macOS 上尚待驗證。
 
 ## 規格差異的處理
 規格要求 HTML/JSON/Markdown 報告，開發需求要求 HTML/JSON/CSV；四種都提供。

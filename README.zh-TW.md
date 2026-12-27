@@ -36,6 +36,12 @@ bash scripts/diagnostics.sh
 
 Linux 若瀏覽器無法啟動，需安裝系統函式庫：`cd src/worker && sudo npx playwright install-deps`。
 
+macOS 注意事項：
+
+- `node -v` 需為 22.12 以上；使用 nvm 時，先執行 `nvm use 26`（或其他新版本）再執行腳本。
+- 測試 iOS 前，先把開發工具指向 Xcode：`sudo xcode-select -s /Applications/Xcode.app`（否則找不到 `xcrun simctl`）。
+- Playwright 1.66 的 Firefox 在 macOS 27.2 無法啟動（「Could not find profile folder」），請改用 Chromium 與 WebKit。
+
 ## 測試應用程式與 App
 支援的平台、所需工具與畫面路徑寫法見 [docs/APPS.md](docs/APPS.md)。
 

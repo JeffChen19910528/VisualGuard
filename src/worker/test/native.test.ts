@@ -1,6 +1,8 @@
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { describe, expect, it } from 'vitest';
 import { androidNode } from '../dist/native/android.js';
-import { iosNode } from '../dist/native/ios.js';
+import { iosDriver, iosNode, requestJson } from '../dist/native/ios.js';
 import { applicableRules, NATIVE_RULES } from '../dist/native/runner.js';
 import { findStep, flatten, routeSteps, treeChecks, type UiNode } from '../dist/native/tree.js';
 import { parseXml } from '../dist/native/xml.js';
@@ -72,5 +74,29 @@ describe('platform tree parsing', () => {
     const tree = iosNode(root, 3);
     expect(tree.children[0].children).toEqual([]);
     expect(tree.children[1]).toMatchObject({ name: 'Save', id: 'save', interactive: true, rect: { x: 30, y: 60, width: 300, height: 132 } });
+  });
+});
+
+describe('Appium requests', () => {
+  const viewport = { name: 'Device', width: 390, height: 844, dpr: 1 };
+  async function serve(handler: http.RequestListener, use: (url: string) => Promise<void>) {
+    const server = http.createServer(handler);
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    try { await use(`http://127.0.0.1:${(server.address() as AddressInfo).port}`); } finally { server.closeAllConnections(); server.close(); }
+  }
+  it('sends JSON and reads the reply', () => serve((req, res) => {
+    let body = ''; req.on('data', c => body += c); req.on('end', () => res.end(JSON.stringify({ value: [req.method, JSON.parse(body)] })));
+  }, async url => {
+    expect(await requestJson(url, 'POST', { label: '設定' }, AbortSignal.timeout(5000))).toEqual({ ok: true, status: 200, data: { value: ['POST', { label: '設定' }] } });
+  }));
+  it('stops waiting when the signal fires', () => serve(() => {}, async url => {
+    await expect(requestJson(url, 'GET', undefined, AbortSignal.timeout(50))).rejects.toThrow();
+  }));
+  it('passes on the message of an Appium error', () => serve((_, res) => { res.statusCode = 500; res.end(JSON.stringify({ value: { message: 'no device\nstack' } })); }, async url => {
+    await expect(iosDriver({ id: 'x', appiumUrl: url }).open(viewport)).rejects.toThrow(/^Appium：no device$/);
+  }));
+  it('says so when Appium is not running', async () => {
+    let closed = ''; await serve(() => {}, async url => { closed = url; });
+    await expect(iosDriver({ id: 'x', appiumUrl: closed }).open(viewport)).rejects.toThrow('無法連線到 Appium');
   });
 });

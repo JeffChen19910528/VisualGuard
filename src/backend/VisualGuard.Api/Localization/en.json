@@ -258,6 +258,7 @@
  "畫面載入失敗：{0}": "Screen failed to load: {0}",
  "Appium 伺服器必須在本機": "The Appium server must be on this computer",
  "無法連線到 Appium（{0}）": "Cannot connect to Appium ({0})",
+ "Appium 在 {0} 秒內沒有回應（{1}）": "Appium did not respond within {0} seconds ({1})",
  "應用程式已不在執行": "The application is no longer running",
  "找不到步驟元素「{0}」": "Step element \"{0}\" not found",
  "作業系統回報程式異常結束": "The operating system reports that the program ended abnormally",

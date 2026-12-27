@@ -1,4 +1,6 @@
 import { writeFile } from 'node:fs/promises';
+import http from 'node:http';
+import https from 'node:https';
 import type { MaskRect } from '../types.js';
 import { sleep, type AppDriver } from './driver.js';
 import type { Screen, UiNode } from './tree.js';
@@ -22,6 +24,25 @@ export function iosNode(e: XmlElement, scale: number): UiNode {
   };
 }
 
+/** Not fetch: its built-in 300 s limit on response headers cuts off a cold WebDriverAgent build whatever the signal says. */
+export function requestJson(url: string, method: string, body: unknown, signal: AbortSignal): Promise<{ ok: boolean; status: number; data: any }> {
+  return new Promise((resolve, reject) => {
+    const payload = body ? JSON.stringify(body) : undefined;
+    const headers = { 'Content-Type': 'application/json', ...(payload ? { 'Content-Length': Buffer.byteLength(payload) } : {}) };
+    const request = (url.startsWith('https:') ? https : http).request(url, { method, headers, signal, agent: false }, response => {
+      const chunks: Buffer[] = [];
+      response.on('data', chunk => chunks.push(chunk));
+      response.on('error', reject);
+      response.on('end', () => {
+        const status = response.statusCode ?? 0;
+        try { resolve({ ok: status >= 200 && status < 300, status, data: JSON.parse(Buffer.concat(chunks).toString('utf8')) }); } catch (e) { reject(e); }
+      });
+    });
+    request.on('error', reject);
+    request.end(payload);
+  });
+}
+
 /** iOS needs macOS, a booted simulator and a local Appium server with the XCUITest driver. */
 export function iosDriver(app: { id: string; path?: string; device?: string; appiumUrl?: string }): AppDriver {
   const server = (app.appiumUrl || 'http://127.0.0.1:4723').replace(/\/$/, '');
@@ -30,12 +51,11 @@ export function iosDriver(app: { id: string; path?: string; device?: string; app
   let version = 'iOS';
 
   async function call(method: string, route: string, body?: unknown, timeout = 120000): Promise<any> {
-    let response: Response;
-    try {
-      response = await fetch(server + route, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(timeout) });
-    } catch { throw new Error(`無法連線到 Appium（${server}）`); }
-    const data: any = await response.json();
-    if (!response.ok) throw new Error(`Appium：${String(data?.value?.message ?? response.status).split('\n')[0]}`);
+    const signal = AbortSignal.timeout(timeout);
+    const { ok, status, data } = await requestJson(server + route, method, body, signal).catch(() => {
+      throw new Error(signal.aborted ? `Appium 在 ${timeout / 1000} 秒內沒有回應（${server}）` : `無法連線到 Appium（${server}）`);
+    });
+    if (!ok) throw new Error(`Appium：${String(data?.value?.message ?? status).split('\n')[0]}`);
     return data.value;
   }
 

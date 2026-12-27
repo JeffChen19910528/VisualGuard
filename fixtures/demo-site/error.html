@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>腳本錯誤</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><nav aria-label="主選單"><ul>
+<li><a href="index.html">首頁</a></li>
+<li><a href="about.html">正常頁面</a></li>
+</ul></nav></header>
+<main>
+<h1>腳本錯誤</h1>
+<p>這一頁會產生 JavaScript 錯誤。</p>
+<img src="img/square.png" alt="方形示意圖" width="160" height="160">
+<script src="missing-script.js"></script>
+<script>console.error("Fixture console error token=abc123");</script>
+<script>thisFunctionDoesNotExist();</script>
+</main>
+</body>
+</html>

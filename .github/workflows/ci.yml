@@ -1,0 +1,113 @@
+name: ci
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      # Ubuntu runners forbid the unprivileged namespaces Electron's sandbox needs.
+      VISUALGUARD_ELECTRON_NO_SANDBOX: ${{ runner.os == 'Linux' && '1' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+
+      - name: Install (Linux, macOS)
+        if: runner.os != 'Windows'
+        run: bash scripts/install.sh
+      - name: Install (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: .\scripts\install.ps1
+      - name: Browser system libraries
+        if: runner.os == 'Linux'
+        working-directory: src/worker
+        run: npx --no-install playwright install-deps && sudo apt-get install -y xvfb lsof
+
+      - name: Every string has an English translation
+        run: node tests/i18n/check.mjs
+      - name: Backend tests
+        run: dotnet test tests/VisualGuard.Tests
+      - name: Worker tests and lint
+        working-directory: src/worker
+        run: npm test && npm run lint
+        shell: bash
+      - name: Frontend tests and lint
+        working-directory: src/frontend
+        run: npm test && npm run lint
+        shell: bash
+      - name: UI tests against the installed app
+        working-directory: tests/e2e
+        run: npm ci --no-audit --no-fund && npm test
+        shell: bash
+
+      - name: Electron fixture
+        shell: bash
+        run: |
+          (cd fixtures/electron-app && npm install --no-audit --no-fund)
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a node tests/platform/smoke.mjs electron; else node tests/platform/smoke.mjs electron; fi
+      - name: Windows desktop fixture
+        if: runner.os == 'Windows'
+        run: |
+          dotnet build fixtures/windows-app
+          node tests/platform/smoke.mjs windows
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci --no-audit --no-fund && npm run build
+        working-directory: src/worker
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          script: bash fixtures/android-app/build.sh && node tests/platform/smoke.mjs android
+
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --no-audit --no-fund && npm run build
+        working-directory: src/worker
+      - run: bash fixtures/ios-app/build.sh
+      - name: Appium with the XCUITest driver
+        run: |
+          npm install -g appium
+          appium driver install xcuitest
+          nohup appium --address 127.0.0.1 --port 4723 > appium.log 2>&1 &
+      - name: Boot a simulator and test
+        run: |
+          udid=$(xcrun simctl list devices available -j | node -e 'const d=JSON.parse(require("fs").readFileSync(0)).devices; const k=Object.keys(d).filter(k=>k.includes("iOS")).sort().reverse(); console.log(k.flatMap(k=>d[k]).find(x=>x.name.startsWith("iPhone")).udid)')
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          node tests/platform/smoke.mjs ios "$udid"
+      - if: failure()
+        run: tail -100 appium.log

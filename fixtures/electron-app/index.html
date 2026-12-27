@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline'">
+  <title>VisualGuard Electron Demo</title>
+  <style>body{font-family:sans-serif;margin:16px}.wide{width:1000px;background:#eee}.row{position:relative;height:80px}button{padding:8px 16px}</style>
+</head>
+<body>
+  <main>
+    <h1>Electron demo</h1>
+    <label>Customer name <input></label>
+    <!-- defect: button without a name -->
+    <button id="icon"></button>
+    <div class="row"><button style="position:absolute;left:0;top:10px">Save draft</button><button style="position:absolute;left:40px;top:18px">Preview</button></div>
+    <!-- defect: wider than a narrow window -->
+    <div class="wide">A block that is 1000px wide</div>
+    <button onclick="document.getElementById('out').textContent='Details opened'">Details</button>
+    <p id="out"></p>
+  </main>
+</body>
+</html>

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>元素重疊</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><nav aria-label="主選單"><ul>
+<li><a href="index.html">首頁</a></li>
+<li><a href="about.html">正常頁面</a></li>
+</ul></nav></header>
+<main>
+<h1>元素重疊</h1>
+<div style="position:relative;height:120px">
+<button type="button" id="save" style="position:absolute;left:0;top:20px;width:160px">儲存草稿</button>
+<button type="button" id="preview" style="position:absolute;left:80px;top:28px;width:160px">預覽內容</button>
+</div>
+<div style="position:relative">
+<button type="button" id="covered">被遮住的按鈕</button>
+<div id="cover" style="position:absolute;left:0;top:0;width:260px;height:48px;background:#ffd;border:1px solid #cc9">浮動提示蓋住了按鈕</div>
+</div>
+</main>
+</body>
+</html>

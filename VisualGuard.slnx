@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/backend/VisualGuard.Api/VisualGuard.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/VisualGuard.Tests/VisualGuard.Tests.csproj" />
+  </Folder>
+</Solution>

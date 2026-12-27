@@ -1,0 +1,17 @@
+node_modules/
+dist/
+app/
+data/
+bin/
+obj/
+browsers/
+src/backend/VisualGuard.Api/wwwroot/
+test-results/
+playwright-report/
+refactor-backup-*.zip
+fixtures/android-app/out/
+fixtures/android-app/demo.apk
+fixtures/ios-app/VisualGuardDemo.app/
+fixtures/windows-app/bin/
+fixtures/windows-app/obj/
+TestResults/

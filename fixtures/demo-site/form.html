@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>表單問題</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><nav aria-label="主選單"><ul>
+<li><a href="index.html">首頁</a></li>
+<li><a href="about.html">正常頁面</a></li>
+</ul></nav></header>
+<main>
+<h1>表單問題</h1>
+<form action="about.html">
+<p><input type="text" id="nolabel" name="nickname"></p>
+<p><select id="noname" name="kind"><option>甲</option></select></p>
+<p><button type="button" id="iconbtn" style="width:40px"></button></p>
+<p style="color:#bbb" id="faint">這段淺灰色文字對比不足。</p>
+<p><button type="submit">送出</button></p>
+</form>
+<div id="pointer-only" onclick="void 0" style="cursor:pointer">只能用滑鼠點的區塊</div>
+</main>
+</body>
+</html>

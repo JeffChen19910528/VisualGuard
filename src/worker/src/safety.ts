@@ -1,0 +1,1 @@
+export const DESTRUCTIVE = /(log.?out|sign.?out|delete|remove|destroy|unsubscribe|payment|\bpay\b|checkout|purchase|\bbuy\b|\border\b|publish|\bsend\b|submit|approve|reject|confirm|reset|登出|刪除|移除|付款|支付|結帳|購買|下單|發佈|發布|送出|提交|傳送|核准|退訂|重設)/i;

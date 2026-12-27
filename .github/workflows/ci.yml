@@ -14,9 +14,6 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
-    env:
-      # Ubuntu runners forbid the unprivileged namespaces Electron's sandbox needs.
-      VISUALGUARD_ELECTRON_NO_SANDBOX: ${{ runner.os == 'Linux' && '1' || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -57,7 +54,8 @@ jobs:
         shell: bash
         run: |
           (cd fixtures/electron-app && npm install --no-audit --no-fund)
-          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a node tests/platform/smoke.mjs electron; else node tests/platform/smoke.mjs electron; fi
+          # Ubuntu runners forbid the unprivileged namespaces Electron's sandbox needs.
+          if [ "$RUNNER_OS" = Linux ]; then VISUALGUARD_ELECTRON_NO_SANDBOX=1 xvfb-run -a node tests/platform/smoke.mjs electron; else node tests/platform/smoke.mjs electron; fi
       - name: Windows desktop fixture
         if: runner.os == 'Windows'
         run: |

@@ -14,10 +14,14 @@ function pad(source: PNG, width: number, height: number, fill: number): PNG {
   return out;
 }
 
-function paint(image: PNG, rect: MaskRect) {
+const MASK = Buffer.from([255, 0, 255, 255]);
+
+/** Covers a rectangle with the mask colour, one native fill per row. */
+export function paint(image: PNG, rect: MaskRect) {
   const x0 = Math.max(0, Math.floor(rect.x)), x1 = Math.min(image.width, Math.ceil(rect.x + rect.width));
   const y0 = Math.max(0, Math.floor(rect.y)), y1 = Math.min(image.height, Math.ceil(rect.y + rect.height));
-  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) image.data.set([255, 0, 255, 255], (y * image.width + x) * 4);
+  if (x1 <= x0) return;
+  for (let y = y0; y < y1; y++) image.data.fill(MASK, (y * image.width + x0) * 4, (y * image.width + x1) * 4);
 }
 
 /** Bounding boxes of connected changed cells on a coarse grid. */
@@ -43,6 +47,13 @@ export function findRegions(changed: Uint8Array, width: number, height: number, 
   return regions;
 }
 
+/** Marks the pixels pixelmatch painted red in its output. */
+function changedPixels({ data, width, height }: PNG): Uint8Array {
+  const changed = new Uint8Array(width * height);
+  for (let i = 0; i < changed.length; i++) changed[i] = data[i * 4] === 255 && data[i * 4 + 1] === 0 && data[i * 4 + 2] === 0 ? 1 : 0;
+  return changed;
+}
+
 export async function diffImages(beforePath: string, afterPath: string, outPath: string, pixelThreshold: number, rects: MaskRect[] = []): Promise<DiffOutput> {
   const a = PNG.sync.read(await readFile(beforePath)), b = PNG.sync.read(await readFile(afterPath));
   const width = Math.max(a.width, b.width), height = Math.max(a.height, b.height);
@@ -51,8 +62,6 @@ export async function diffImages(beforePath: string, afterPath: string, outPath:
   for (const rect of rects) { paint(left, rect); paint(right, rect); }
   const out = new PNG({ width, height });
   const diffPixels = pixelmatch(left.data, right.data, out.data, width, height, { threshold: pixelThreshold, includeAA: false });
-  const changed = new Uint8Array(width * height);
-  for (let i = 0; i < changed.length; i++) changed[i] = out.data[i * 4] === 255 && out.data[i * 4 + 1] === 0 && out.data[i * 4 + 2] === 0 ? 1 : 0;
   await writeFile(outPath, PNG.sync.write(out));
-  return { diffPixels, diffRatio: diffPixels / (width * height), regions: findRegions(changed, width, height), width, height };
+  return { diffPixels, diffRatio: diffPixels / (width * height), regions: diffPixels ? findRegions(changedPixels(out), width, height) : [], width, height };
 }

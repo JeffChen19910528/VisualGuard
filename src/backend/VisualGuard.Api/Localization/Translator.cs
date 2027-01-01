@@ -16,10 +16,10 @@ public static partial class Translator
     public const string Header = "X-VisualGuard-Lang", Cookie = "vg_lang";
     private static readonly AsyncLocal<bool> Requested = new();
     private static readonly Dictionary<string, string> Exact = Load();
-    private static readonly (Regex Pattern, string English)[] Templates = Exact
+    private static readonly (string Prefix, Regex Pattern, string English)[] Templates = Exact
         .Where(e => Placeholder().IsMatch(e.Key))
         .OrderByDescending(e => Placeholder().Replace(e.Key, "").Length)
-        .Select(e => (Compile(e.Key), e.Value)).ToArray();
+        .Select(e => (Placeholder().Split(e.Key)[0], Compile(e.Key), e.Value)).ToArray();
     private static readonly JsonSerializerOptions Embedded = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     [GeneratedRegex(@"\{\d+\}")] private static partial Regex Placeholder();
@@ -43,8 +43,10 @@ public static partial class Translator
         if (Exact.TryGetValue(text, out var english)) return english;
         // Lists of notes are joined with a full-width semicolon.
         if (text.Contains('；')) return string.Join("; ", text.Split('；').Select(ToEnglish));
-        foreach (var (pattern, template) in Templates)
+        foreach (var (prefix, pattern, template) in Templates)
         {
+            // Most templates are ruled out by their fixed opening, without running the expression.
+            if (!text.StartsWith(prefix, StringComparison.Ordinal)) continue;
             var match = pattern.Match(text);
             if (match.Success) return Placeholder().Replace(template, hole => ToEnglish(match.Groups["p" + hole.Value[1..^1]].Value));
         }

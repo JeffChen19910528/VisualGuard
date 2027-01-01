@@ -19,6 +19,8 @@ export const appViewports: Record<string, { name: string; width: number; height:
   android: [{ name: 'Device', width: 412, height: 915, dpr: 1, touch: true }],
   ios: [{ name: 'Device', width: 412, height: 915, dpr: 1, touch: true }],
 };
+/** A run that has not finished yet, so its page keeps polling. */
+export const isActiveRun = (status: string) => status === 'Queued' || status === 'Running';
 export const label = (value: string) => statusLabel[value] ?? value;
 export const time = (value?: string | null) => (value ? new Date(value).toLocaleString(lang === 'en' ? 'en-GB' : 'zh-TW', { hour12: false }) : '—');
 export const fileUrl = (stored: string) => `/api/files?path=${encodeURIComponent(stored)}`;

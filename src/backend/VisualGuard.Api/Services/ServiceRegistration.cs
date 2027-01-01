@@ -10,15 +10,18 @@ public static class ServiceRegistration
         services.AddHostedService<RunWorker>();
 
         services.AddScoped<ProjectService>();
+        services.AddScoped<RouteService>();
         services.AddScoped<ScanService>();
         services.AddScoped<RunService>();
         services.AddScoped<JobBuilder>();
         services.AddScoped<RunExecutor>();
+        services.AddScoped<IssueService>();
         services.AddScoped<IssueVerification>();
         services.AddScoped<RunQueries>();
         services.AddScoped<DashboardQuery>();
         services.AddScoped<BaselineService>();
         services.AddScoped<CaptureComparer>();
+        services.AddScoped<VisualQueries>();
         services.AddScoped<SettingsService>();
         services.AddScoped<BackupService>();
         services.AddScoped<Diagnostics>();

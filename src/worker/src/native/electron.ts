@@ -1,12 +1,11 @@
 import { existsSync, statSync } from 'node:fs';
-import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { _electron } from 'playwright';
-import { RUN_RULES, ruleOutcomes } from '../checks/rules.js';
+import { ruleOutcomes } from '../checks/rules.js';
 import { runtimeLog } from '../checks/runtime.js';
 import { attachEvidence } from '../evidence.js';
-import { capture, inspect, stabilize, type Collected, type RunContext } from '../testcase.js';
-import { compareViewports, type ViewportCase } from '../viewportcompare.js';
+import { caseFile, emitDone, runMatrix } from '../matrix.js';
+import { capture, createRunContext, inspect, isWidest, stabilize, type Collected } from '../testcase.js';
 import type { CaseEvent, Emit, Job, Viewport } from '../types.js';
 import { routeSteps } from './tree.js';
 
@@ -24,17 +23,11 @@ export function electronCommand(appPath: string): { executablePath: string; args
 export async function runElectron(job: Job, proxyUrl: string, blocked: Map<string, string>, emit: Emit): Promise<void> {
   const command = electronCommand(job.app!.path!);
   const routes = job.routes ?? ['/'], viewports = job.viewports ?? [];
-  const run: RunContext = {
-    job, origin: 'file:///', enabled: new Set(job.rules ?? RUN_RULES), timeout: job.timeoutMs ?? 30000, viewportWidths: viewports.map(v => v.width),
-    shots: path.join(job.outDir, 'screenshots'), diffs: path.join(job.outDir, 'diffs'), electron: true,
-  };
-  await mkdir(run.shots, { recursive: true }); await mkdir(run.diffs, { recursive: true });
-  const total = routes.length * viewports.length;
-  let done = 0;
+  const run = await createRunContext(job, 'file:///', true);
 
   async function runCase(route: string, viewport: Viewport, id: number): Promise<CaseEvent> {
     const startedAt = new Date().toISOString();
-    const file = `${String(id).padStart(4, '0')}-electron-${viewport.name.replace(/[^A-Za-z0-9_-]/g, '_')}`;
+    const file = caseFile(id, 'electron', viewport.name);
     const out: Collected = { findings: [], notes: [], notAssessed: new Map(), names: [], title: '' };
     let status = 'Completed', error: string | undefined, version = 'electron';
     const log = runtimeLog(run.origin);
@@ -58,7 +51,7 @@ export async function runElectron(job: Job, proxyUrl: string, blocked: Map<strin
         await page.getByRole('button', { name: step, exact: true }).or(page.getByRole('link', { name: step, exact: true })).or(page.getByRole('tab', { name: step, exact: true })).first().click();
       await stabilize(page, run.timeout, out);
       await capture(run, page, viewport, route, 'electron', file, out);
-      await inspect(run, page, viewport, file, viewport.width >= Math.max(...run.viewportWidths), out);
+      await inspect(run, page, viewport, file, isWidest(run, viewport), out);
       out.findings.push(...log.findings(out.screenshot));
       if (blocked.size) out.notes.push(`安全政策封鎖了 ${blocked.size} 個請求`);
       await attachEvidence(out.findings, out.screenshot, 1, path.join(run.shots, file));
@@ -69,20 +62,11 @@ export async function runElectron(job: Job, proxyUrl: string, blocked: Map<strin
       await app?.close().catch(() => {});
     }
     const findings = out.findings.filter(f => run.enabled.has(f.ruleId));
-    const checks = ruleOutcomes({ enabled: run.enabled, findings, notAssessed: out.notAssessed, status, error, widestViewport: viewport.width >= Math.max(...run.viewportWidths) });
+    const checks = ruleOutcomes({ enabled: run.enabled, findings, notAssessed: out.notAssessed, status, error, widestViewport: isWidest(run, viewport) });
     return { type: 'testcase', route, url: `electron:${route}`, browser: 'electron', browserVersion: version, viewport, startedAt, finishedAt: new Date().toISOString(),
       status, error, title: out.title, notes: out.notes, screenshot: out.screenshot, visual: out.visual, findings, checks, names: out.names };
   }
 
-  for (const route of routes) {
-    const items: ViewportCase[] = [];
-    for (const viewport of viewports) {
-      emit({ type: 'progress', done, total, message: `electron · ${viewport.name} · ${route}` });
-      const event = await runCase(route, viewport, ++done);
-      items.push({ viewport, names: event.names ?? [], event });
-    }
-    compareViewports(items);
-    for (const item of items) { delete item.event.names; emit({ ...item.event }); }
-  }
-  emit({ type: 'progress', done: total, total, message: '完成' });
+  await runMatrix('electron', routes, viewports, emit, runCase);
+  emitDone(emit, routes.length * viewports.length);
 }

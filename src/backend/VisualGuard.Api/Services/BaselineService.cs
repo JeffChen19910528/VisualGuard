@@ -26,31 +26,39 @@ public class BaselineService(AppDb db, Storage storage)
         var projectId = (await db.TestRuns.FindAsync(usable[0].TestRunId))!.ProjectId;
         var versions = (await db.Baselines.Where(b => b.ProjectId == projectId).ToListAsync())
             .GroupBy(b => (b.Route, b.Browser, b.Viewport)).ToDictionary(g => g.Key, g => g.OrderByDescending(b => b.Version).ToList());
-        foreach (var testCase in usable)
+        // One save for the whole batch: saving per case makes change detection quadratic in the run's size.
+        // It still happens when a copy fails, so the cases approved before it are kept.
+        try
         {
-            var key = (testCase.Route, testCase.Browser, testCase.Viewport);
-            if (!versions.TryGetValue(key, out var existing)) versions[key] = existing = [];
-            var relative = $"p{projectId}/{Guid.NewGuid():N}.png";
-            var target = PathGuard.Combine(storage.Root("baselines"), relative);
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.Copy(storage.Resolve(testCase.Screenshot!), target);
-            var previous = existing.FirstOrDefault();
-            foreach (var old in existing) old.Active = false;
-            var baseline = new Baseline
+            foreach (var testCase in usable)
             {
-                ProjectId = projectId,
-                Route = testCase.Route,
-                Browser = testCase.Browser,
-                Viewport = testCase.Viewport,
-                Version = (previous?.Version ?? 0) + 1,
-                Path = $"baselines/{relative}",
-                SourceTestCaseId = testCase.Id,
-                RectsJson = previous?.RectsJson ?? "[]",
-            };
-            db.Baselines.Add(baseline);
+                var key = (testCase.Route, testCase.Browser, testCase.Viewport);
+                if (!versions.TryGetValue(key, out var existing)) versions[key] = existing = [];
+                var relative = $"p{projectId}/{Guid.NewGuid():N}.png";
+                var target = PathGuard.Combine(storage.Root("baselines"), relative);
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.Copy(storage.Resolve(testCase.Screenshot!), target);
+                var previous = existing.FirstOrDefault();
+                foreach (var old in existing) old.Active = false;
+                var baseline = new Baseline
+                {
+                    ProjectId = projectId,
+                    Route = testCase.Route,
+                    Browser = testCase.Browser,
+                    Viewport = testCase.Viewport,
+                    Version = (previous?.Version ?? 0) + 1,
+                    Path = $"baselines/{relative}",
+                    SourceTestCaseId = testCase.Id,
+                    RectsJson = previous?.RectsJson ?? "[]",
+                };
+                db.Baselines.Add(baseline);
+                existing.Insert(0, baseline);
+                approved.Add(baseline);
+            }
+        }
+        finally
+        {
             await db.SaveChangesAsync();
-            existing.Insert(0, baseline);
-            approved.Add(baseline);
         }
         return approved;
     }

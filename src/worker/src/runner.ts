@@ -1,12 +1,10 @@
-import { mkdir } from 'node:fs/promises';
 import { availableParallelism } from 'node:os';
-import path from 'node:path';
 import type { Browser } from 'playwright';
 import { launch } from './browser.js';
-import { RUN_RULES } from './checks/rules.js';
+import { emitDone } from './matrix.js';
 import { orderedPool } from './pool.js';
 import type { GuardProxy } from './proxy.js';
-import { runCase, unavailableCase, type RunContext } from './testcase.js';
+import { createRunContext, runCase, unavailableCase } from './testcase.js';
 import { compareViewports, type ViewportCase } from './viewportcompare.js';
 import type { BrowserName, Emit, Job } from './types.js';
 
@@ -21,11 +19,7 @@ interface Slot { proxy: GuardProxy; name?: BrowserName; browser?: Browser }
  */
 export async function runTests(job: Job, origin: string, createProxy: () => Promise<GuardProxy>, emit: Emit): Promise<void> {
   const routes = job.routes ?? [], viewports = job.viewports ?? [], browsers = job.browsers ?? ['chromium'];
-  const run: RunContext = {
-    job, origin, enabled: new Set(job.rules ?? RUN_RULES), timeout: job.timeoutMs ?? 30000, viewportWidths: viewports.map(v => v.width),
-    shots: path.join(job.outDir, 'screenshots'), diffs: path.join(job.outDir, 'diffs'),
-  };
-  await mkdir(run.shots, { recursive: true }); await mkdir(run.diffs, { recursive: true });
+  const run = await createRunContext(job, origin);
 
   const units = browsers.flatMap(browserName => routes.map(route => ({ browserName, route })));
   const total = units.length * viewports.length;
@@ -62,5 +56,5 @@ export async function runTests(job: Job, origin: string, createProxy: () => Prom
   } finally {
     for (const slot of await Promise.all(slots.filter(Boolean))) await slot.browser?.close().catch(() => {});
   }
-  emit({ type: 'progress', done: total, total, message: '完成' });
+  emitDone(emit, total);
 }

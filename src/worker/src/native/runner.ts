@@ -2,10 +2,11 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { PNG } from 'pngjs';
 import { RUN_RULES, ruleOutcomes } from '../checks/rules.js';
-import { compareToBaseline } from '../checks/visual.js';
+import { checkBaseline, type VisualTarget } from '../checks/visual.js';
+import { paint } from '../diff.js';
 import { attachEvidence } from '../evidence.js';
-import { compareViewports, type ViewportCase } from '../viewportcompare.js';
-import { caseKey, type CaseEvent, type Emit, type Finding, type Job, type MaskRect, type Platform, type Viewport, type VisualResult } from '../types.js';
+import { caseFile, emitDone, runMatrix } from '../matrix.js';
+import { type CaseEvent, type Emit, type Job, type MaskRect, type Platform, type Viewport } from '../types.js';
 import { sleep, type AppDriver } from './driver.js';
 import { findStep, routeSteps, treeChecks, type Screen } from './tree.js';
 
@@ -16,12 +17,11 @@ export const NATIVE_RULES = new Set(['VG-LAY-002', 'VG-LAY-003', 'VG-LAY-007', '
 export const applicableRules = (platform: Platform): Set<string> =>
   platform === 'windows' ? new Set([...NATIVE_RULES].filter(rule => rule !== 'VG-LAY-007')) : NATIVE_RULES;
 
-async function paint(file: string, areas: MaskRect[]): Promise<void> {
+/** Blanks the areas that change by themselves. */
+async function maskFile(file: string, areas: MaskRect[]): Promise<void> {
   if (!areas.length) return;
   const image = PNG.sync.read(await readFile(file));
-  for (const a of areas)
-    for (let y = Math.max(0, a.y); y < Math.min(image.height, a.y + a.height); y++)
-      for (let x = Math.max(0, a.x); x < Math.min(image.width, a.x + a.width); x++) image.data.set([255, 0, 255, 255], (y * image.width + x) * 4);
+  for (const area of areas) paint(image, area);
   await writeFile(file, PNG.sync.write(image));
 }
 
@@ -30,15 +30,13 @@ export async function runNative(job: Job, platform: Platform, driver: AppDriver,
   const enabled = new Set(job.rules ?? RUN_RULES);
   const shots = path.join(job.outDir, 'screenshots'), diffs = path.join(job.outDir, 'diffs');
   await mkdir(shots, { recursive: true }); await mkdir(diffs, { recursive: true });
-  const total = routes.length * viewports.length;
-  let done = 0;
 
   async function runCase(route: string, viewport: Viewport, id: number): Promise<CaseEvent> {
     const startedAt = new Date().toISOString();
-    const file = `${String(id).padStart(4, '0')}-${platform}-${viewport.name.replace(/[^A-Za-z0-9_-]/g, '_')}`;
-    const findings: Finding[] = [];
-    const notAssessed = new Map<string, string>();
-    let screenshot: string | undefined, visual: VisualResult | undefined, screen: Screen | undefined;
+    const file = caseFile(id, platform, viewport.name);
+    const out: VisualTarget = { findings: [], notAssessed: new Map() };
+    const { findings, notAssessed } = out;
+    let screenshot: string | undefined, screen: Screen | undefined;
     let names: string[] = [], status = 'Completed', error: string | undefined;
     const shot = path.join(shots, `${file}.png`);
     try {
@@ -51,16 +49,10 @@ export async function runNative(job: Job, platform: Platform, driver: AppDriver,
       await sleep(300);
       screen = await driver.snapshot(shot);
       screenshot = shot;
-      await paint(shot, screen.volatile);
+      await maskFile(shot, screen.volatile);
       const tree = treeChecks(screen);
       findings.push(...tree.findings); names = tree.interactive;
-      if (enabled.has('VG-VIS-001')) {
-        const result = await compareToBaseline(job.baselines?.[caseKey(route, platform, viewport.name)], shot, path.join(diffs, `${file}.png`),
-          job.tolerance?.pixelThreshold ?? 0.1, job.tolerance?.maxDiffRatio ?? 0.001);
-        visual = result.visual;
-        if (result.finding) findings.push(result.finding);
-        if (result.note) notAssessed.set('VG-VIS-001', result.note);
-      }
+      if (enabled.has('VG-VIS-001')) await checkBaseline(job, route, platform, viewport.name, shot, path.join(diffs, `${file}.png`), out);
     } catch (e) {
       status = 'LoadFailed'; error = String((e as Error).message ?? e).split('\n')[0].slice(0, 300);
     }
@@ -79,22 +71,13 @@ export async function runNative(job: Job, platform: Platform, driver: AppDriver,
     // Report the size actually captured; a device viewport is only known once it has been measured.
     const size = viewport.name === 'Device' && screen ? { ...viewport, width: screen.width, height: screen.height, dpr: 1 } : viewport;
     return { type: 'testcase', route, url: `${platform}:${route}`, browser: platform, browserVersion: driver.version, viewport: size, startedAt, finishedAt: new Date().toISOString(),
-      status, error, title: screen?.root.name.slice(0, 200) ?? '', notes: [], screenshot, visual, findings: kept, checks, names };
+      status, error, title: screen?.root.name.slice(0, 200) ?? '', notes: [], screenshot, visual: out.visual, findings: kept, checks, names };
   }
 
   try {
-    for (const route of routes) {
-      const items: ViewportCase[] = [];
-      for (const viewport of viewports) {
-        emit({ type: 'progress', done, total, message: `${platform} · ${viewport.name} · ${route}` });
-        const event = await runCase(route, viewport, ++done);
-        items.push({ viewport: event.viewport, names: event.names ?? [], event });
-      }
-      compareViewports(items);
-      for (const item of items) { delete item.event.names; emit({ ...item.event }); }
-    }
+    await runMatrix(platform, routes, viewports, emit, runCase);
   } finally {
     await driver.dispose().catch(() => {});
   }
-  emit({ type: 'progress', done: total, total, message: '完成' });
+  emitDone(emit, routes.length * viewports.length);
 }

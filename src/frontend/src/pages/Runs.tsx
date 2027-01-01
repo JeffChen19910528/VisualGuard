@@ -1,12 +1,10 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Alert, Button, Card, Descriptions, Drawer, Form, Popconfirm, Progress, Select, Space, Table } from 'antd';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, useLoad } from '../api';
 import { ActionButton, Choices, DataTable, Loaded, NeedProject, Page, ProjectPicker, Severity, Shot, Status, useAction } from '../ui';
-import { appViewports, label, platformLabel, time } from '../util';
+import { appViewports, isActiveRun as active, label, platformLabel, time } from '../util';
 import { t } from '../i18n';
-
-const active = (status: string) => status === 'Queued' || status === 'Running';
 
 export function Runner() {
   const { id } = useParams();
@@ -79,11 +77,21 @@ function CaseDrawer({ caseId, onClose }: { caseId: number; onClose(): void }) {
 /** The same route in every tested viewport, side by side. */
 function ViewportComparison({ cases }: { cases: any[] }) {
   const [key, setKey] = useState<string>();
-  const groups = [...new Set(cases.map(c => `${c.testCase.route} · ${c.testCase.browser}`))];
-  const shown = cases.filter(c => `${c.testCase.route} · ${c.testCase.browser}` === key).sort((a, b) => b.testCase.width - a.testCase.width);
+  // Grouped once per result set, so choosing a route does not scan every case again.
+  const groups = useMemo(() => {
+    const byRoute = new Map<string, any[]>();
+    for (const item of cases) {
+      const name = `${item.testCase.route} · ${item.testCase.browser}`;
+      const group = byRoute.get(name);
+      if (group) group.push(item); else byRoute.set(name, [item]);
+    }
+    for (const group of byRoute.values()) group.sort((a, b) => b.testCase.width - a.testCase.width);
+    return byRoute;
+  }, [cases]);
+  const shown = (key && groups.get(key)) || [];
   return (
     <Card size="small" title={t('解析度並排比較')}>
-      <Select allowClear showSearch aria-label={t('比較解析度的路由')} placeholder={t('選擇路由')} style={{ width: 320 }} value={key} onChange={setKey} options={groups.map(g => ({ value: g, label: g }))} />
+      <Select allowClear showSearch aria-label={t('比較解析度的路由')} placeholder={t('選擇路由')} style={{ width: 320 }} value={key} onChange={setKey} options={[...groups.keys()].map(g => ({ value: g, label: g }))} />
       {key && <div style={{ display: 'flex', gap: 16, overflowX: 'auto', marginTop: 12, alignItems: 'flex-start' }} tabIndex={0} role="region" aria-label={t('各解析度截圖')}>
         {shown.map(c => (
           <figure key={c.testCase.id} style={{ margin: 0 }}>

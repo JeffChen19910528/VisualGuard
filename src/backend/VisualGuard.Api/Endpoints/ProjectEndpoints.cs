@@ -4,8 +4,6 @@ using VisualGuard.Api.Services;
 
 namespace VisualGuard.Api.Endpoints;
 
-public record RouteInput(string? Path, bool? Enabled);
-
 /// <summary>HTTP surface only: look up, delegate to a service, shape the response.</summary>
 public static class ProjectEndpoints
 {
@@ -43,28 +41,21 @@ public static class ProjectEndpoints
 
     private static void MapSiteRoutes(IEndpointRouteBuilder api)
     {
-        api.MapGet("/projects/{id:int}/routes", async (int id, AppDb db) => await db.Routes.Where(r => r.ProjectId == id).OrderBy(r => r.Path).ToListAsync());
-        api.MapPost("/projects/{id:int}/routes", async (int id, RouteInput input, AppDb db) =>
+        api.MapGet("/projects/{id:int}/routes", async (int id, RouteService routes) => await routes.ListAsync(id));
+        api.MapPost("/projects/{id:int}/routes", async (int id, RouteInput input, AppDb db, RouteService routes) =>
         {
             if (await db.Projects.FindAsync(id) is null) return Results.NotFound();
-            var path = RoutePaths.Clean(input.Path);
-            if (await db.Routes.AnyAsync(r => r.ProjectId == id && r.Path == path)) return Results.Conflict(new { error = "路由已存在" });
-            var route = new SiteRoute { ProjectId = id, Path = path, Source = "Manual" };
-            db.Routes.Add(route);
-            await db.SaveChangesAsync();
-            return Results.Ok(route);
+            return await routes.AddAsync(id, input.Path) is { } route ? Results.Ok(route) : DuplicateRoute();
         });
-        api.MapPut("/routes/{id:int}", async (int id, RouteInput input, AppDb db) =>
+        api.MapPut("/routes/{id:int}", async (int id, RouteInput input, AppDb db, RouteService routes) =>
         {
             var route = await db.Routes.FindAsync(id);
             if (route is null) return Results.NotFound();
-            if (input.Path is not null) { route.Path = RoutePaths.Clean(input.Path); route.Dynamic = false; }
-            if (input.Enabled is { } enabled) route.Enabled = enabled;
-            if (await db.Routes.AnyAsync(r => r.Id != id && r.ProjectId == route.ProjectId && r.Path == route.Path)) return Results.Conflict(new { error = "路由已存在" });
-            await db.SaveChangesAsync();
-            return Results.Ok(route);
+            return await routes.UpdateAsync(route, input) ? Results.Ok(route) : DuplicateRoute();
         });
-        api.MapDelete("/routes/{id:int}", async (int id, AppDb db) =>
-            await db.Routes.Where(r => r.Id == id).ExecuteDeleteAsync() > 0 ? Results.NoContent() : Results.NotFound());
+        api.MapDelete("/routes/{id:int}", async (int id, RouteService routes) =>
+            await routes.DeleteAsync(id) ? Results.NoContent() : Results.NotFound());
     }
+
+    private static IResult DuplicateRoute() => Results.Conflict(new { error = "路由已存在" });
 }

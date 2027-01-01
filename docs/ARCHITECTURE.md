@@ -12,11 +12,11 @@ Node.js worker ── Playwright (Chromium/Firefox/WebKit) + axe-core + pixelmat
 | 位置 | 內容 |
 | --- | --- |
 | `src/backend/VisualGuard.Api` | `Endpoints/` 只處理 HTTP；`Services/` 放商業邏輯（`Projects/`、`Runs/`、`Issues/`、`Reports/`）；`Domain/` 是共用值集合。相依關係集中在 `Services/ServiceRegistration.cs`。`Rules/rules.json` 是規則目錄（啟動時同步到資料庫，保留使用者的啟用與嚴重程度設定）。 |
-| `src/worker/src` | `runner.ts` 排程；`testcase.ts` 執行單一案例；`checks/` 每類檢查一個模組；`domchecks.ts` 在頁面內執行的規則；`pool.ts`、`viewportcompare.ts`、`evidence.ts`；`crawl.ts` 路由探索；`proxy.ts`/`netpolicy.ts` 網路防護；`diff.ts` 影像比對。 |
+| `src/worker/src` | `runner.ts` 排程；`testcase.ts` 執行單一案例；`checks/` 每類檢查一個模組；`domchecks.ts` 在頁面內執行的規則；`pool.ts`、`matrix.ts`（應用程式平台共用的路由 × 解析度流程）、`viewportcompare.ts`、`evidence.ts`；`crawl.ts` 路由探索；`proxy.ts`/`netpolicy.ts` 網路防護；`diff.ts` 影像比對。 |
 | `src/frontend/src` | 介面；建置輸出到後端的 `wwwroot`。 |
 
 ## 應用程式平台
-`Job.platform` 決定 worker 走哪條路：`web`（瀏覽器）、`electron`（Playwright `_electron`，沿用全部網頁規則與 proxy），或 `windows` / `android` / `ios`（`src/worker/src/native/`）。原生平台各實作一個 `AppDriver`（開啟、擷取控制項樹與截圖、點擊、查當機），規則在共用的 `tree.ts`。後端沿用同一套 Run → Case → Result → Issue 模型，「瀏覽器」欄位存平台名稱、「路由」存畫面路徑。
+`Job.platform` 決定 worker 走哪條路：`web`（瀏覽器）、`electron`（Playwright `_electron`，沿用全部網頁規則與 proxy），或 `windows` / `android` / `ios`（`src/worker/src/native/`）。原生平台各實作一個 `AppDriver`（開啟、擷取控制項樹與截圖、點擊、查當機），並在 `native/drivers.ts` 註冊；規則在共用的 `tree.ts`。後端沿用同一套 Run → Case → Result → Issue 模型，「瀏覽器」欄位存平台名稱、「路由」存畫面路徑。
 
 ## 語系
 原文與資料庫內容是繁體中文。前端用 `t()` 搭配 `i18n/en.json`；後端在輸出端翻譯：API 字串經 `LocalizedStringConverter`、報告經 `Translator.Report`，範本來自 `Localization/en.json`。使用者輸入與被測目標的欄位標記 `VerbatimStringConverter`。

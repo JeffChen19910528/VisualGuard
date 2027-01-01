@@ -24,8 +24,7 @@ export async function breakpointCheck(page: Page, viewport: Viewport, tested: nu
   for (const width of widths) {
     await page.setViewportSize({ width, height: viewport.height });
     await page.waitForTimeout(80);
-    const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
-    const client = await page.evaluate(() => document.documentElement.clientWidth);
+    const { scrollWidth, client } = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));
     if (scrollWidth <= client + 1) continue;
     overflowing.push({ width, scrollWidth });
     if (!captured) { await page.screenshot({ path: shot }); captured = shot; }

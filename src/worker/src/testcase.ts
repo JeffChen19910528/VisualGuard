@@ -1,3 +1,4 @@
+import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { Browser, Page } from 'playwright';
 import { newContext } from './browser.js';
@@ -8,9 +9,10 @@ import { explore } from './checks/explore.js';
 import { focusCheck } from './checks/focus.js';
 import { RUN_RULES, ruleOutcomes } from './checks/rules.js';
 import { runtimeLog, type RuntimeLog } from './checks/runtime.js';
-import { compareToBaseline } from './checks/visual.js';
+import { checkBaseline } from './checks/visual.js';
 import { attachEvidence } from './evidence.js';
-import { caseKey, type BrowserName, type CaseEvent, type Finding, type Job, type Viewport, type VisualResult } from './types.js';
+import { caseFile } from './matrix.js';
+import { type BrowserName, type CaseEvent, type Finding, type Job, type Viewport, type VisualResult } from './types.js';
 
 const MAX_HEIGHT = 10000;
 const STABILIZE = '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important;scroll-behavior:auto!important}';
@@ -41,6 +43,17 @@ export interface Collected {
   visual?: VisualResult;
 }
 
+export async function createRunContext(job: Job, origin: string, electron = false): Promise<RunContext> {
+  const run: RunContext = {
+    job, origin, electron, enabled: new Set(job.rules ?? RUN_RULES), timeout: job.timeoutMs ?? 30000, viewportWidths: (job.viewports ?? []).map(v => v.width),
+    shots: path.join(job.outDir, 'screenshots'), diffs: path.join(job.outDir, 'diffs'),
+  };
+  await mkdir(run.shots, { recursive: true }); await mkdir(run.diffs, { recursive: true });
+  return run;
+}
+
+export const isWidest = (run: RunContext, viewport: Viewport) => viewport.width >= Math.max(...run.viewportWidths);
+
 /** The outcome of a case whose browser never started: nothing was assessed. */
 export function unavailableCase(run: RunContext, browserName: BrowserName, viewport: Viewport, route: string, reason: string): CaseEvent {
   return { type: 'testcase', route, url: new URL(route, run.origin).href, browser: browserName, viewport, status: 'NotAssessed', error: `瀏覽器無法啟動：${reason}`,
@@ -51,8 +64,8 @@ export async function runCase(run: RunContext, spec: CaseSpec): Promise<CaseEven
   const { browser, browserName, viewport, route, blocked } = spec;
   const startedAt = new Date().toISOString();
   const url = new URL(route, run.origin).href;
-  const file = `${String(spec.id).padStart(4, '0')}-${browserName}-${viewport.name.replace(/[^A-Za-z0-9_-]/g, '_')}`;
-  const widestViewport = viewport.width >= Math.max(...run.viewportWidths);
+  const file = caseFile(spec.id, browserName, viewport.name);
+  const widestViewport = isWidest(run, viewport);
   const log = runtimeLog(run.origin);
   const out: Collected = { findings: [], notes: [], notAssessed: new Map(), names: [], title: '' };
   let status = 'Completed', error: string | undefined;
@@ -124,11 +137,7 @@ export async function capture(run: RunContext, page: Page, viewport: Viewport, r
     mask: (run.job.maskSelectors ?? []).map(s => page.locator(s)), maskColor: '#ff00ff' });
 
   if (!run.enabled.has('VG-VIS-001')) return; // reported as Skipped
-  const result = await compareToBaseline(run.job.baselines?.[caseKey(route, browserName, viewport.name)], screenshot, path.join(run.diffs, `${file}.png`),
-    run.job.tolerance?.pixelThreshold ?? 0.1, run.job.tolerance?.maxDiffRatio ?? 0.001);
-  out.visual = result.visual;
-  if (result.finding) out.findings.push(result.finding);
-  if (result.note) out.notAssessed.set('VG-VIS-001', result.note);
+  await checkBaseline(run.job, route, browserName, viewport.name, screenshot, path.join(run.diffs, `${file}.png`), out);
 }
 
 /** DOM, accessibility, focus and breakpoint checks. A check that fails to run is marked, never passed. */

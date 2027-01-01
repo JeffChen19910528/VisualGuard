@@ -17,9 +17,13 @@ export async function axeCheck(page: Page, legacy = false): Promise<{ findings: 
   // Electron cannot open the extra page axe uses to finalise results, hence legacy mode there.
   const axe = await new AxeBuilder({ page }).setLegacyMode(legacy).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze();
   const findings: Finding[] = [];
-  for (const violation of axe.violations) for (const node of violation.nodes.slice(0, 10)) {
-    const selector = node.target.flat().join(' ');
-    const box = await page.locator(selector).first().boundingBox({ timeout: 500 }).catch(() => null);
+  const nodes = axe.violations.flatMap(violation => violation.nodes.slice(0, 10).map(node => ({ violation, node, selector: node.target.flat().join(' ') })));
+  // Measured a batch at a time: overlapping the round trips without flooding the page.
+  const boxes: ({ x: number; y: number; width: number; height: number } | null)[] = [];
+  for (let i = 0; i < nodes.length; i += 8)
+    boxes.push(...await Promise.all(nodes.slice(i, i + 8).map(n => page.locator(n.selector).first().boundingBox({ timeout: 500 }).catch(() => null))));
+  for (const [index, { violation, node, selector }] of nodes.entries()) {
+    const box = boxes[index];
     findings.push({ ruleId: axeRule(violation.id), severity: IMPACT[violation.impact ?? 'moderate'], confidence: 'High', confidenceReason: `axe-core 規則 ${violation.id} 判定違規`, source: 'axe-core',
       selector, message: violation.help, box: box ?? undefined, measurements: { axeRule: violation.id, summary: node.failureSummary, html: node.html.replace(/value="[^"]*"/g, 'value="[redacted]"').slice(0, 300), helpUrl: violation.helpUrl } });
   }

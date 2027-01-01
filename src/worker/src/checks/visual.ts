@@ -1,10 +1,23 @@
 import { diffImages } from '../diff.js';
-import type { BaselineRef, Finding, VisualResult } from '../types.js';
+import { caseKey, type Finding, type Job, type VisualResult } from '../types.js';
 
-export interface VisualCheck { visual?: VisualResult; finding?: Finding; note?: string }
+interface VisualCheck { visual?: VisualResult; finding?: Finding; note?: string }
 
-export async function compareToBaseline(baseline: BaselineRef | undefined, screenshot: string, diffPath: string, pixelThreshold: number, maxDiffRatio: number): Promise<VisualCheck> {
+/** What a baseline comparison adds to a case. */
+export interface VisualTarget { findings: Finding[]; notAssessed: Map<string, string>; visual?: VisualResult }
+
+/** Looks up the baseline of one case, compares the capture with it and records the result. */
+export async function checkBaseline(job: Job, route: string, platform: string, viewport: string, screenshot: string, diffPath: string, out: VisualTarget): Promise<void> {
+  const { visual, finding, note } = await compareToBaseline(job, caseKey(route, platform, viewport), screenshot, diffPath);
+  out.visual = visual;
+  if (finding) out.findings.push(finding);
+  if (note) out.notAssessed.set('VG-VIS-001', note);
+}
+
+async function compareToBaseline(job: Job, key: string, screenshot: string, diffPath: string): Promise<VisualCheck> {
+  const baseline = job.baselines?.[key];
   if (!baseline) return { visual: { status: 'NoBaseline' }, note: '尚未建立 Baseline' };
+  const pixelThreshold = job.tolerance?.pixelThreshold ?? 0.1, maxDiffRatio = job.tolerance?.maxDiffRatio ?? 0.001;
   try {
     const result = await diffImages(baseline.path, screenshot, diffPath, pixelThreshold, baseline.rects ?? []);
     const different = result.diffRatio > maxDiffRatio;

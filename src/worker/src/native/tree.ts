@@ -26,24 +26,28 @@ export interface Screen {
   volatile: MaskRect[];
 }
 
-interface Placed { node: UiNode; selector: string; scrolled: boolean; ancestors: Set<UiNode> }
+/** `order` and `end` delimit the subtree in the depth-first list, so ancestry is a constant-time question. */
+interface Placed { node: UiNode; selector: string; scrolled: boolean; order: number; end: number }
+
+const contains = (a: Placed, b: Placed) => a.order < b.order && b.order <= a.end;
 
 /** Depth-first list with a selector that depends on structure and ids, never on coordinates. */
 export function flatten(root: UiNode): Placed[] {
   const out: Placed[] = [];
-  const walk = (node: UiNode, parent: string, scrolled: boolean, ancestors: Set<UiNode>, index: number) => {
+  const walk = (node: UiNode, parent: string, scrolled: boolean, index: number) => {
     const own = node.id ? `${node.role}#${node.id}` : index > 0 ? `${node.role}[${index + 1}]` : node.role;
     const selector = parent ? `${parent} > ${own}` : own;
-    out.push({ node, selector, scrolled, ancestors });
+    const placed = { node, selector, scrolled, order: out.length, end: out.length };
+    out.push(placed);
     const seen = new Map<string, number>();
-    const inner = new Set(ancestors).add(node);
     for (const child of node.children) {
       const n = seen.get(child.role) ?? 0;
       seen.set(child.role, n + 1);
-      walk(child, selector, scrolled || node.scrollable, inner, n);
+      walk(child, selector, scrolled || node.scrollable, n);
     }
+    placed.end = out.length - 1;
   };
-  walk(root, '', false, new Set(), 0);
+  walk(root, '', false, 0);
   return out;
 }
 
@@ -85,7 +89,7 @@ export function treeChecks(screen: Screen): { findings: Finding[]; interactive: 
     const a = byTop[i], p = a.node.rect;
     for (let j = i + 1; j < byTop.length && byTop[j].node.rect.y < p.y + p.height - 2; j++) {
       const b = byTop[j], q = b.node.rect;
-      if (a.ancestors.has(b.node) || b.ancestors.has(a.node)) continue;
+      if (contains(a, b) || contains(b, a)) continue;
       const w = Math.min(p.x + p.width, q.x + q.width) - Math.max(p.x, q.x), h = Math.min(p.y + p.height, q.y + q.height) - Math.max(p.y, q.y);
       if (w <= 2 || h <= 2) continue;
       const ratio = (w * h) / Math.max(1, Math.min(p.width * p.height, q.width * q.height));

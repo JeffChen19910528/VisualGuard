@@ -27,9 +27,11 @@ export function domChecks(options: DomOptions): { findings: DomRaw[]; interactiv
     return parts.length ? parts.join(' > ') : el.localName;
   };
   const boxOf = (r: DOMRect) => ({ x: Math.round(r.left + window.scrollX), y: Math.round(r.top + window.scrollY), width: Math.round(r.width), height: Math.round(r.height) });
+  const PER_RULE = 25;
+  const full = (ruleId: string) => (counts[ruleId] ?? 0) >= PER_RULE;
   const add = (el: Element | null, finding: Omit<DomRaw, 'selector' | 'box'>) => {
+    if (full(finding.ruleId)) return;
     counts[finding.ruleId] = (counts[finding.ruleId] ?? 0) + 1;
-    if (counts[finding.ruleId] > 25) return;
     findings.push(el ? { ...finding, selector: selectorOf(el), box: boxOf(el.getBoundingClientRect()) } : finding);
   };
   // Ancestor questions are answered once per element, so the whole page costs O(n) instead of O(n × depth).
@@ -149,8 +151,11 @@ export function domChecks(options: DomOptions): { findings: DomRaw[]; interactiv
   for (const { first, second, w, h, ratio } of pairs) {
     const a = first.el, b = second.el;
     overlapped.add(a); overlapped.add(b);
+    // Selectors are costly to build and a crowded page has far more pairs than are reported.
+    if (full('VG-LAY-003')) continue;
+    const other = selectorOf(b);
     add(a, { ruleId: 'VG-LAY-003', confidence: ratio > 0.4 ? 'High' : 'Medium', confidenceReason: `兩個互動控制項重疊面積占較小者 ${Math.round(ratio * 100)}%`, source: 'DOM Rule',
-      message: `互動元素與 ${selectorOf(b)} 重疊`, measurements: { otherSelector: selectorOf(b), overlapWidth: Math.round(w), overlapHeight: Math.round(h), ratio: Number(ratio.toFixed(2)) } });
+      message: `互動元素與 ${other} 重疊`, measurements: { otherSelector: other, overlapWidth: Math.round(w), overlapHeight: Math.round(h), ratio: Number(ratio.toFixed(2)) } });
   }
 
   // Hit target obstruction
@@ -161,8 +166,10 @@ export function domChecks(options: DomOptions): { findings: DomRaw[]; interactiv
     if (r.width < 2 || x < 0 || x >= vw || y < 0 || y >= window.innerHeight) continue;
     const top = document.elementFromPoint(x, y);
     if (!top || el === top || el.contains(top) || top.contains(el) || top.closest('label')?.control === el) continue;
+    if (full('VG-LAY-004')) continue;
+    const covering = selectorOf(top);
     add(el, { ruleId: 'VG-LAY-004', confidence: 'Medium', confidenceReason: '控制項中心點被其他元素覆蓋（置中捲動後量測）', source: 'DOM Rule',
-      message: `互動元素被 ${selectorOf(top)} 遮擋`, measurements: { coveringSelector: selectorOf(top), x: Math.round(x), y: Math.round(y) } });
+      message: `互動元素被 ${covering} 遮擋`, measurements: { coveringSelector: covering, x: Math.round(x), y: Math.round(y) } });
   }
   window.scrollTo(0, 0);
 

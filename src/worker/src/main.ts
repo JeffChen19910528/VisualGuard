@@ -7,11 +7,9 @@ import { originOf } from './netpolicy.js';
 import { runTests } from './runner.js';
 import { crawl } from './crawl.js';
 import { diffImages } from './diff.js';
-import { androidDriver } from './native/android.js';
+import { createDriver, isNative } from './native/drivers.js';
 import { runElectron } from './native/electron.js';
-import { iosDriver } from './native/ios.js';
 import { runNative } from './native/runner.js';
-import { windowsDriver } from './native/windows.js';
 import type { BrowserName, Emit, Job } from './types.js';
 
 const emit: Emit = event => process.stdout.write(JSON.stringify(event) + '\n');
@@ -36,12 +34,8 @@ async function main() {
     return;
   }
 
-  if (job.platform === 'windows' || job.platform === 'android' || job.platform === 'ios') {
-    const app = job.app!;
-    const driver = job.platform === 'windows' ? windowsDriver({ path: app.path!, args: app.args })
-      : job.platform === 'android' ? androidDriver({ ...app, id: app.id! })
-      : iosDriver({ ...app, id: app.id! });
-    await runNative(job, job.platform, driver, emit);
+  if (isNative(job.platform)) {
+    await runNative(job, job.platform, createDriver(job.platform, job.app!), emit);
     return;
   }
 
